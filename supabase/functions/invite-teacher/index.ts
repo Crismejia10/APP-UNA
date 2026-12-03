@@ -41,29 +41,61 @@ Deno.serve(async (request: Request) => {
     .maybeSingle();
   if (profileError) return json({ error: 'No se pudo validar el perfil.' }, 500);
   if (profile?.role !== 'admin' || !profile.active) {
-    return json({ error: 'Solo una cuenta de administración activa puede crear docentes.' }, 403);
+    return json({ error: 'Solo una cuenta de administración activa puede gestionar contraseñas docentes.' }, 403);
   }
 
-  let body: { email?: unknown; name?: unknown; password?: unknown };
+  let body: { action?: unknown; email?: unknown; name?: unknown; password?: unknown; user_id?: unknown };
   try {
     body = await request.json();
   } catch {
     return json({ error: 'El contenido de la solicitud no es válido.' }, 400);
   }
-  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-  const name = typeof body.name === 'string' ? body.name.trim() : '';
   const password = typeof body.password === 'string' ? body.password : '';
-  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return json({ error: 'Escribe un correo electrónico válido.' }, 400);
-  }
-  if (!name || name.length > 100) return json({ error: 'El nombre debe tener entre 1 y 100 caracteres.' }, 400);
   if (password.length < 10 || password.length > 128) {
-    return json({ error: 'La contraseña inicial debe tener entre 10 y 128 caracteres.' }, 400);
+    return json({ error: 'La contraseña debe tener entre 10 y 128 caracteres.' }, 400);
   }
 
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+  if (body.action === 'reset_password') {
+    const userId = typeof body.user_id === 'string' ? body.user_id : '';
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
+      return json({ error: 'Selecciona una cuenta docente válida.' }, 400);
+    }
+    const { data: targetProfile, error: targetError } = await adminClient
+      .from('edu_profiles')
+      .select('id,name,role')
+      .eq('id', userId)
+      .maybeSingle();
+    if (targetError) return json({ error: 'No se pudo validar la cuenta docente.' }, 500);
+    if (!targetProfile || targetProfile.role !== 'teacher') {
+      return json({ error: 'Solo se puede restablecer la contraseña de una cuenta docente.' }, 404);
+    }
+    const { data: targetAuth, error: authUserError } = await adminClient.auth.admin.getUserById(userId);
+    if (authUserError || !targetAuth.user) return json({ error: 'No se encontró la cuenta de acceso.' }, 404);
+    const { error: updateError } = await adminClient.auth.admin.updateUserById(userId, {
+      password,
+      user_metadata: {
+        ...targetAuth.user.user_metadata,
+        name: targetProfile.name,
+        password_setup_required: true,
+      },
+    });
+    if (updateError) return json({ error: updateError.message }, 400);
+    return json({ reset: true });
+  }
+
+  if (body.action !== undefined && body.action !== 'create_teacher') {
+    return json({ error: 'La acción solicitada no es válida.' }, 400);
+  }
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return json({ error: 'Escribe un correo electrónico válido.' }, 400);
+  }
+  if (!name || name.length > 100) return json({ error: 'El nombre debe tener entre 1 y 100 caracteres.' }, 400);
+
   const { data: created, error: createError } = await adminClient.auth.admin.createUser({
     email,
     password,
@@ -82,7 +114,7 @@ Deno.serve(async (request: Request) => {
   }, { onConflict: 'id' });
   if (profileUpsertError) {
     await adminClient.auth.admin.deleteUser(created.user.id);
-    return json({ error: 'No se pudo crear el perfil del docente; se canceló la cuenta para evitar un registro incompleto.' }, 500);
+    return json({ error: 'No se pudo crear el perfil docente; se canceló la cuenta para evitar un registro incompleto.' }, 500);
   }
 
   return json({ created: true });
