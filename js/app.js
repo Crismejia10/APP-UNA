@@ -629,26 +629,38 @@ $('productForm').addEventListener('submit', (event) => {
   }, (error) => productFormError(error.message || 'No se pudo guardar el lote.'));
 });
 
-$('teacherForm').addEventListener('submit', (e) => {
-  e.preventDefault();
+$('teacherForm').addEventListener('submit', (event) => {
+  event.preventDefault();
   const email = $('teacherEmail').value.trim().toLowerCase();
+  const name = $('teacherName').value.trim();
+  const password = $('teacherPassword').value;
+  const passwordConfirm = $('teacherPasswordConfirm').value;
   if (currentUser?.role !== 'admin') return;
   if (accounts.some((account) => account.email.toLowerCase() === email)) {
     toast('Ya existe una cuenta con ese correo.');
     return;
   }
-  const name = $('teacherName').value.trim();
   if (!name) {
     toast('Escribe el nombre del docente.');
     return;
   }
+  if (password.length < 10) {
+    toast('La contraseña inicial debe tener al menos 10 caracteres.');
+    return;
+  }
+  if (password !== passwordConfirm) {
+    toast('Las contraseñas iniciales no coinciden.');
+    return;
+  }
   withInventoryWrite('admin', async () => {
-    const { data, error } = await supabaseClient.functions.invoke('invite-teacher', { body: { email, name } });
+    const { data, error } = await supabaseClient.functions.invoke('invite-teacher', {
+      body: { email, name, password },
+    });
     if (error) throw error;
     if (data?.error) throw new Error(data.error);
     await refreshData();
     closeModal('teacherBackdrop');
-    toast('Invitación enviada. La cuenta aparecerá como inactiva hasta que administración la active.');
+    toast('Cuenta creada. El docente cambiará su contraseña al primer ingreso; actívala desde Cuentas docentes.');
   });
 });
 $('teacherAccountRows').addEventListener('click', (event) => {
