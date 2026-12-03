@@ -216,7 +216,7 @@
                 <h2>Cuentas docentes</h2>
               </div>
               <button class="button secondary" id="addTeacherBtn">
-                <span aria-hidden="true">＋</span> Invitar docente
+                <span aria-hidden="true">＋</span> Agregar docente
               </button>
             </div>
             <div class="table-wrap">
@@ -440,7 +440,7 @@
         <div class="modal-head">
           <div>
             <p class="eyebrow">Administración</p>
-            <h2 id="teacherModalTitle">Invitar cuenta docente</h2>
+            <h2 id="teacherModalTitle">Crear cuenta docente</h2>
           </div>
           <button class="close" type="button" data-close="teacherBackdrop" aria-label="Cerrar">
             ×
@@ -460,11 +460,35 @@
             placeholder="docente@una.ac.cr"
           />
         </div>
-        <p class="form-hint">Supabase enviará un correo para que el docente configure su contraseña. La administración deberá activar la cuenta antes de que pueda ingresar.</p>
+        <div class="field">
+          <label for="teacherPassword">Contraseña inicial</label
+          ><input
+            id="teacherPassword"
+            type="password"
+            required
+            minlength="10"
+            maxlength="128"
+            autocomplete="new-password"
+            placeholder="Mínimo 10 caracteres"
+          />
+        </div>
+        <div class="field">
+          <label for="teacherPasswordConfirm">Confirmar contraseña inicial</label
+          ><input
+            id="teacherPasswordConfirm"
+            type="password"
+            required
+            minlength="10"
+            maxlength="128"
+            autocomplete="new-password"
+            placeholder="Escribe la contraseña otra vez"
+          />
+        </div>
+        <p class="form-hint">La cuenta se creará en Supabase sin enviar una invitación. El docente deberá cambiar esta contraseña en su primer ingreso y administración deberá activar la cuenta para permitir el acceso.</p>
         <div class="form-actions">
           <button class="button secondary" type="button" data-close="teacherBackdrop">
             Cancelar</button
-          ><button class="button" type="submit">Enviar invitación</button>
+          ><button class="button" type="submit">Crear cuenta</button>
         </div>
       </form>
     </div>
