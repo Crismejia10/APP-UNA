@@ -19,17 +19,22 @@ function setLoggedOut(message = '') {
 }
 
 function showPasswordSetup(user, mode = 'invite') {
+  const isRecovery = mode === 'recovery';
+  const isChange = mode === 'change';
   pendingPasswordUser = user;
   $('loginScreen').hidden = true;
   $('app').hidden = true;
   $('passwordSetupScreen').hidden = false;
   $('passwordSetupEmail').textContent = user.email || '';
-  $('passwordSetupScreen').querySelector('.eyebrow').textContent = mode === 'recovery' ? 'Recuperación de acceso' : 'Primer ingreso';
-  $('passwordSetupScreen').querySelector('h1').textContent = mode === 'recovery' ? 'Crea una contraseña nueva' : 'Configura tu contraseña';
-  $('passwordSetupScreen').querySelector('.story-copy h2').innerHTML = mode === 'recovery' ? 'Recupera tu acceso<br />al inventario.' : 'Activa tu acceso<br />al inventario.';
-  $('passwordSetupScreen').querySelector('.story-copy p:last-child').textContent = mode === 'recovery'
-    ? 'Elige una contraseña nueva para continuar.'
-    : 'Configura una contraseña personal para continuar.';
+  $('passwordSetupScreen').querySelector('.eyebrow').textContent = isRecovery ? 'Recuperación de acceso' : isChange ? 'Cambiar contraseña' : 'Primer ingreso';
+  $('passwordSetupScreen').querySelector('h1').textContent = isRecovery || isChange ? 'Crea una contraseña nueva' : 'Configura tu contraseña';
+  $('passwordSetupScreen').querySelector('.story-copy h2').innerHTML = isRecovery || isChange ? 'Actualiza tu acceso<br />al inventario.' : 'Activa tu acceso<br />al inventario.';
+  $('passwordSetupScreen').querySelector('.story-copy p:last-child').textContent = isChange
+    ? 'Elige una contraseña nueva para tu cuenta.'
+    : isRecovery
+      ? 'Elige una contraseña nueva para continuar.'
+      : 'Configura una contraseña personal para continuar.';
+  $('passwordSetupCancel').hidden = !isChange;
   $('passwordSetupForm').reset();
   $('passwordSetupError').hidden = true;
 }
@@ -263,12 +268,11 @@ $('forgotPasswordBtn').addEventListener('click', async () => {
     message.hidden = false;
     return;
   }
-  const recoveryUrl = new URL(window.location.href);
-  recoveryUrl.search = '';
-  recoveryUrl.hash = '';
-  const redirectTo = window.location.protocol === 'file:'
-    ? 'http://127.0.0.1:5500/index.html'
-    : recoveryUrl.href;
+  const isLocalApp = window.location.protocol === 'file:' ||
+    ['localhost', '127.0.0.1'].includes(window.location.hostname);
+  const redirectTo = isLocalApp
+    ? 'https://app-una.pages.dev/'
+    : window.location.origin + '/';
   try {
     const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo });
     if (error) throw error;
@@ -311,6 +315,14 @@ async function logout() {
 }
 
 $('logoutBtn').addEventListener('click', logout);
+$('changePasswordBtn').addEventListener('click', async () => {
+  const { data, error } = await supabaseClient.auth.getUser();
+  if (error || !data.user) {
+    setLoggedOut('Inicia sesión nuevamente para cambiar tu contraseña.');
+    return;
+  }
+  showPasswordSetup(data.user, 'change');
+});
 function render() {
   renderAdmin();
   renderTeacher();
@@ -374,6 +386,7 @@ function renderAdmin() {
           ${account.active ? 'Activa' : 'Pendiente / inactiva'}
           </td>
           <td>
+          <button type="button" class="button secondary" data-reset-teacher="${account.id}" aria-label="Restablecer contraseña de ${escapeHtml(account.name)}">Restablecer contraseña</button>
           <button type="button" class="button ${account.active ? 'danger' : 'secondary'}" data-toggle-teacher="${account.id}" aria-label="${account.active ? 'Desactivar' : 'Activar'} cuenta de ${escapeHtml(account.name)}">${account.active ? 'Desactivar' : 'Activar'}</button>
           </td>
           </tr>`,
@@ -654,7 +667,7 @@ $('teacherForm').addEventListener('submit', (event) => {
   }
   withInventoryWrite('admin', async () => {
     const { data, error } = await supabaseClient.functions.invoke('invite-teacher', {
-      body: { email, name, password },
+      body: { action: 'create_teacher', email, name, password },
     });
     if (error) throw error;
     if (data?.error) throw new Error(data.error);
@@ -663,10 +676,46 @@ $('teacherForm').addEventListener('submit', (event) => {
     toast('Cuenta creada. El docente cambiará su contraseña al primer ingreso; actívala desde Cuentas docentes.');
   });
 });
+$('teacherResetPasswordForm').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (currentUser?.role !== 'admin') return;
+  const userId = $('teacherPasswordUserId').value;
+  const password = $('teacherResetPassword').value;
+  const passwordConfirm = $('teacherResetPasswordConfirm').value;
+  if (password.length < 10) {
+    toast('La contraseña temporal debe tener al menos 10 caracteres.');
+    return;
+  }
+  if (password !== passwordConfirm) {
+    toast('Las contraseñas temporales no coinciden.');
+    return;
+  }
+  withInventoryWrite('admin', async () => {
+    const { data, error } = await supabaseClient.functions.invoke('invite-teacher', {
+      body: { action: 'reset_password', user_id: userId, password },
+    });
+    if (error) throw error;
+    if (data?.error) throw new Error(data.error);
+    closeModal('teacherPasswordBackdrop');
+    toast('Contraseña temporal restablecida. El docente deberá cambiarla al entrar.');
+  });
+});
 $('teacherAccountRows').addEventListener('click', (event) => {
-  const button = event.target.closest('[data-toggle-teacher]');
-  if (!button || currentUser?.role !== 'admin') return;
+  if (currentUser?.role !== 'admin') return;
 
+  const resetButton = event.target.closest('[data-reset-teacher]');
+  if (resetButton) {
+    const account = accounts.find((item) => item.id === resetButton.dataset.resetTeacher);
+    if (!account || account.role !== 'teacher') return;
+    $('teacherPasswordUserId').value = account.id;
+    $('teacherPasswordTarget').textContent = `${account.name} · ${account.email}`;
+    $('teacherResetPasswordForm').reset();
+    $('teacherPasswordBackdrop').classList.add('open');
+    return;
+  }
+
+  const button = event.target.closest('[data-toggle-teacher]');
+  if (!button) return;
   const account = accounts.find((item) => item.id === button.dataset.toggleTeacher);
   if (!account || account.role !== 'teacher') return;
   const active = !account.active;
