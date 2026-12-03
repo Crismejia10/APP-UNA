@@ -1,4 +1,4 @@
-const supabase = window.eduSupabase;
+const supabaseClient = window.eduSupabase;
 const $ = (id) => document.getElementById(id);
 let products = [], requests = [], accounts = [], currentUser = null;
 let loadingUserId = null;
@@ -83,9 +83,9 @@ function mapRequest(row) {
 async function refreshData() {
   if (!currentUser) return;
   const [equipmentResult, requestResult, profilesResult] = await Promise.all([
-    supabase.from('edu_equipment').select('*').order('name').order('serial'),
-    supabase.from('edu_requests').select('*').order('created_at'),
-    supabase.from('edu_profiles').select('id,email,name,role,active').order('name'),
+    supabaseClient.from('edu_equipment').select('*').order('name').order('serial'),
+    supabaseClient.from('edu_requests').select('*').order('created_at'),
+    supabaseClient.from('edu_profiles').select('id,email,name,role,active').order('name'),
   ]);
   for (const result of [equipmentResult, requestResult, profilesResult]) {
     if (result.error) throw result.error;
@@ -93,7 +93,7 @@ async function refreshData() {
   const ownProfile = (profilesResult.data || []).find((profile) => profile.id === currentUser.id);
   if (!ownProfile?.active || ownProfile.role !== currentUser.role) {
     setLoggedOut('Tu cuenta fue desactivada. Contacta a administración.');
-    window.setTimeout(() => supabase.auth.signOut(), 0);
+    window.setTimeout(() => supabaseClient.auth.signOut(), 0);
     return;
   }
   currentUser = { ...currentUser, ...ownProfile };
@@ -111,7 +111,7 @@ async function loadAuthenticatedUser(user) {
   }
   loadingUserId = user.id;
   try {
-    const { data: profile, error } = await supabase
+    const { data: profile, error } = await supabaseClient
       .from('edu_profiles')
       .select('id,email,name,role,active')
       .eq('id', user.id)
@@ -119,12 +119,12 @@ async function loadAuthenticatedUser(user) {
     if (error) throw error;
     if (!profile || !profile.active) {
       setLoggedOut('Tu cuenta aún no está activa. Contacta a administración.');
-      window.setTimeout(() => supabase.auth.signOut(), 0);
+      window.setTimeout(() => supabaseClient.auth.signOut(), 0);
       return;
     }
     if (!['admin', 'teacher'].includes(profile.role)) {
       setLoggedOut('Esta cuenta no tiene un perfil autorizado para ingresar.');
-      window.setTimeout(() => supabase.auth.signOut(), 0);
+      window.setTimeout(() => supabaseClient.auth.signOut(), 0);
       return;
     }
     login({ ...profile, email: profile.email || user.email });
@@ -243,7 +243,7 @@ $('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('loginError').hidden = true;
   try {
-    const { error } = await supabase.auth.signInWithPassword({
+    const { error } = await supabaseClient.auth.signInWithPassword({
       email: $('email').value.trim().toLowerCase(),
       password: $('password').value,
     });
@@ -270,7 +270,7 @@ $('forgotPasswordBtn').addEventListener('click', async () => {
     ? 'http://127.0.0.1:5500/index.html'
     : recoveryUrl.href;
   try {
-    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+    const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo });
     if (error) throw error;
     message.textContent = 'Si existe una cuenta con ese correo, recibirás un enlace para crear una contraseña nueva.';
     message.hidden = false;
@@ -292,7 +292,7 @@ $('passwordSetupForm').addEventListener('submit', async (event) => {
     return;
   }
   $('passwordSetupError').hidden = true;
-  const { data, error } = await supabase.auth.updateUser({
+  const { data, error } = await supabaseClient.auth.updateUser({
     password,
     data: { ...pendingPasswordUser.user_metadata, password_setup_required: false },
   });
@@ -305,7 +305,7 @@ $('passwordSetupForm').addEventListener('submit', async (event) => {
   if (data.user) await loadAuthenticatedUser(data.user);
 });
 async function logout() {
-  await supabase.auth.signOut();
+  await supabaseClient.auth.signOut();
   setLoggedOut();
   document.querySelectorAll('.modal-backdrop').forEach((modal) => modal.classList.remove('open'));
 }
@@ -621,7 +621,7 @@ $('productForm').addEventListener('submit', (event) => {
       if (products.some((product) => product.id === item.id)) payload.id = item.id;
       return payload;
     });
-    const { error } = await supabase.rpc('edu_save_equipment', { p_items: items });
+    const { error } = await supabaseClient.rpc('edu_save_equipment', { p_items: items });
     if (error) throw error;
     await refreshData();
     closeModal('productBackdrop');
@@ -643,7 +643,7 @@ $('teacherForm').addEventListener('submit', (e) => {
     return;
   }
   withInventoryWrite('admin', async () => {
-    const { data, error } = await supabase.functions.invoke('invite-teacher', { body: { email, name } });
+    const { data, error } = await supabaseClient.functions.invoke('invite-teacher', { body: { email, name } });
     if (error) throw error;
     if (data?.error) throw new Error(data.error);
     await refreshData();
@@ -660,7 +660,7 @@ $('teacherAccountRows').addEventListener('click', (event) => {
   const active = !account.active;
   if (!active && !confirm(`¿Desactivar la cuenta de ${account.name}? Las solicitudes pendientes se cancelarán.`)) return;
   withInventoryWrite('admin', async () => {
-    const { error } = await supabase.rpc('edu_manage_teacher', {
+    const { error } = await supabaseClient.rpc('edu_manage_teacher', {
       p_id: account.id,
       p_name: account.name,
       p_active: active,
@@ -689,7 +689,7 @@ $('productRows').addEventListener('click', (event) => {
       : '';
     if (!confirm(`${nextStatus === 'maintenance' ? 'Enviar a mantenimiento' : 'Marcar disponible'} ${product.name}?${warning}`)) return;
     withInventoryWrite('admin', async () => {
-      const { error } = await supabase.rpc('edu_set_equipment_status', {
+      const { error } = await supabaseClient.rpc('edu_set_equipment_status', {
         p_id: product.id,
         p_status: nextStatus,
       });
@@ -712,7 +712,7 @@ $('productRows').addEventListener('click', (event) => {
       throw new Error(
         'Resuelve las solicitudes y préstamos activos antes de eliminar este equipo.',
       );
-    const { error } = await supabase.rpc('edu_set_equipment_status', {
+    const { error } = await supabaseClient.rpc('edu_set_equipment_status', {
       p_id: id,
       p_status: 'retired',
     });
@@ -738,7 +738,7 @@ function updateLoan(id, action, dueAt) {
     if (action === 'deliver' && (!Number.isFinite(dueAt?.getTime()) || dueAt <= new Date())) {
       throw new Error('La devolución prevista debe ser posterior a la entrega.');
     }
-    const { error } = await supabase.rpc('edu_resolve_request', {
+    const { error } = await supabaseClient.rpc('edu_resolve_request', {
       p_id: id,
       p_action: action,
       p_due_at: action === 'deliver' ? dueAt.toISOString() : null,
@@ -784,7 +784,7 @@ $('requestForm').addEventListener('submit', (event) => {
         request.status === 'pending',
     );
     if (duplicate) throw new Error('Ya tienes una solicitud pendiente para este equipo.');
-    const { error } = await supabase.rpc('edu_request_equipment', {
+    const { error } = await supabaseClient.rpc('edu_request_equipment', {
       p_equipment_id: item.id,
       p_reason: reason,
     });
@@ -834,7 +834,7 @@ document.querySelectorAll('.section-nav a').forEach((link) =>
     link.classList.add('active');
   }),
 );
-supabase.auth.onAuthStateChange((event, session) => {
+supabaseClient.auth.onAuthStateChange((event, session) => {
   if (session?.user) {
     if (event === 'PASSWORD_RECOVERY') {
       window.setTimeout(() => showPasswordSetup(session.user, 'recovery'), 0);
