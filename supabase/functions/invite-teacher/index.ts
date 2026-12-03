@@ -41,10 +41,10 @@ Deno.serve(async (request: Request) => {
     .maybeSingle();
   if (profileError) return json({ error: 'No se pudo validar el perfil.' }, 500);
   if (profile?.role !== 'admin' || !profile.active) {
-    return json({ error: 'Solo una cuenta de administración activa puede invitar docentes.' }, 403);
+    return json({ error: 'Solo una cuenta de administración activa puede crear docentes.' }, 403);
   }
 
-  let body: { email?: unknown; name?: unknown };
+  let body: { email?: unknown; name?: unknown; password?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -52,30 +52,38 @@ Deno.serve(async (request: Request) => {
   }
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
   if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return json({ error: 'Escribe un correo electrónico válido.' }, 400);
   }
   if (!name || name.length > 100) return json({ error: 'El nombre debe tener entre 1 y 100 caracteres.' }, 400);
-  const origin = request.headers.get('origin');
-  if (!origin || origin === 'null') {
-    return json({ error: 'Abre la versión web publicada para enviar invitaciones.' }, 400);
-  }
-  let redirectTo: string;
-  try {
-    const parsedOrigin = new URL(origin);
-    if (parsedOrigin.protocol !== 'https:' && parsedOrigin.hostname !== 'localhost') throw new Error();
-    redirectTo = parsedOrigin.origin;
-  } catch {
-    return json({ error: 'La dirección de la aplicación debe usar HTTPS.' }, 400);
+  if (password.length < 10 || password.length > 128) {
+    return json({ error: 'La contraseña inicial debe tener entre 10 y 128 caracteres.' }, 400);
   }
 
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
-  const { error: inviteError } = await adminClient.auth.admin.inviteUserByEmail(email, {
-    data: { name, password_setup_required: true },
-    redirectTo,
+  const { data: created, error: createError } = await adminClient.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { name, password_setup_required: true },
   });
-  if (inviteError) return json({ error: inviteError.message }, 400);
-  return json({ invited: true });
+  if (createError) return json({ error: createError.message }, 400);
+  if (!created.user) return json({ error: 'Supabase no devolvió la cuenta creada.' }, 500);
+
+  const { error: profileUpsertError } = await adminClient.from('edu_profiles').upsert({
+    id: created.user.id,
+    email,
+    name,
+    role: 'teacher',
+    active: false,
+  }, { onConflict: 'id' });
+  if (profileUpsertError) {
+    await adminClient.auth.admin.deleteUser(created.user.id);
+    return json({ error: 'No se pudo crear el perfil del docente; se canceló la cuenta para evitar un registro incompleto.' }, 500);
+  }
+
+  return json({ created: true });
 });
