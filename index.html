@@ -29,6 +29,7 @@
           <label for="confirmPassword">Confirma la contraseña</label>
           <input id="confirmPassword" type="password" autocomplete="new-password" minlength="10" required />
           <p class="login-error" id="passwordSetupError" role="alert" hidden></p>
+          <button class="login-link" id="passwordSetupCancel" type="button" hidden>Volver a la aplicación</button>
           <button class="button login-button" type="submit">Guardar contraseña <span aria-hidden="true">→</span></button>
         </form>
       </div>
@@ -110,7 +111,8 @@
         </div>
         <div class="user-tools">
           <span id="userLabel"></span
-          ><button id="logoutBtn" class="button secondary">Cerrar sesión</button>
+          ><button id="changePasswordBtn" class="button secondary" type="button">Cambiar contraseña</button>
+          <button id="logoutBtn" class="button secondary">Cerrar sesión</button>
         </div>
       </header>
 
@@ -489,6 +491,38 @@
           <button class="button secondary" type="button" data-close="teacherBackdrop">
             Cancelar</button
           ><button class="button" type="submit">Crear cuenta</button>
+        </div>
+      </form>
+    </div>
+    <div
+      class="modal-backdrop"
+      id="teacherPasswordBackdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="teacherPasswordTitle"
+    >
+      <form class="modal" id="teacherResetPasswordForm">
+        <div class="modal-head">
+          <div>
+            <p class="eyebrow">Administración</p>
+            <h2 id="teacherPasswordTitle">Restablecer contraseña</h2>
+          </div>
+          <button class="close" type="button" data-close="teacherPasswordBackdrop" aria-label="Cerrar">×</button>
+        </div>
+        <input id="teacherPasswordUserId" type="hidden" />
+        <p class="muted" id="teacherPasswordTarget"></p>
+        <div class="field">
+          <label for="teacherResetPassword">Contraseña temporal</label>
+          <input id="teacherResetPassword" type="password" required minlength="10" maxlength="128" autocomplete="new-password" />
+        </div>
+        <div class="field">
+          <label for="teacherResetPasswordConfirm">Confirmar contraseña temporal</label>
+          <input id="teacherResetPasswordConfirm" type="password" required minlength="10" maxlength="128" autocomplete="new-password" />
+        </div>
+        <p class="form-hint">No se enviará un correo. Comparte esta contraseña inicial por un canal seguro; el docente deberá cambiarla al iniciar sesión.</p>
+        <div class="form-actions">
+          <button class="button secondary" type="button" data-close="teacherPasswordBackdrop">Cancelar</button>
+          <button class="button" type="submit">Restablecer contraseña</button>
         </div>
       </form>
     </div>
